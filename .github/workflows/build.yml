@@ -1,0 +1,82 @@
+name: Nebula Prime + KernelSU Next
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  KERNEL_REPO: https://github.com/HELLINFIX/android_kernel_realme_spaced_NebulaPrime
+  KERNEL_COMMIT: e444281b99090ce7eea1edba88a8b79d1c0f7359   # branch Nebula-Prime+
+  KSU_COMMIT: e5f5ec998de88b9fc43c62cff8f7ae12d3f4800a      # KernelSU-Next legacy
+  AK3_COMMIT: 743cf2b5695bb02a199d79c0e1792362a8ee46bf
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex zstd zip cpio libssl-dev libelf-dev \
+            libarchive-tools libc++-dev libc++abi-dev \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+
+      - name: Sources
+        run: |
+          git init -q src && cd src
+          git remote add origin "$KERNEL_REPO"
+          git fetch -q --depth 1 origin "$KERNEL_COMMIT"
+          git checkout -q FETCH_HEAD
+          git apply --verbose ../ksu-next-nebula.patch
+          rm -rf KernelSU-Next
+          # full history is required: the KSU version number is the commit count
+          git clone -q https://github.com/KernelSU-Next/KernelSU-Next KernelSU-Next
+          git -C KernelSU-Next checkout -q "$KSU_COMMIT"
+          test -f drivers/kernelsu/Kconfig
+
+      - name: Toolchain (same as the Nebula author uses)
+        run: |
+          git clone -q --depth 1 https://gitlab.com/HELLINFIX/aosp-clang-17.0.0.git clang
+          cd clang
+          bash <(curl -fsSL https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman) --patch=glibc
+
+      - name: Build
+        run: |
+          set -o pipefail
+          export PATH="$PWD/clang/bin:$PATH"
+          cd src
+          M="make -j$(nproc) O=out ARCH=arm64 CC=clang LLVM=1 CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
+          $M spaced_defconfig
+          for o in CONFIG_KSU=y CONFIG_KSU_MANUAL_HOOK=y CONFIG_TMPFS_XATTR=y CONFIG_OVERLAY_FS=y; do
+            grep -qx "$o" out/.config || { echo "missing $o"; exit 1; }
+          done
+          # needed for the KSU preinit runner
+          $M headers_install INSTALL_HDR_PATH="$PWD/out/usr"
+          $M CONFIG_NO_ERROR_ON_MISMATCH=y 2>&1 | tee ../build.log
+          grep -q ' ksu_handle_sys_reboot$' out/System.map
+          test -f out/arch/arm64/boot/Image.gz-dtb
+
+      - name: Package (kernel only, ramdisk is not edited)
+        run: |
+          git init -q ak && cd ak
+          git fetch -q --depth 1 https://github.com/HELLINFIX/AnyKernel3 "$AK3_COMMIT"
+          git checkout -q FETCH_HEAD
+          sed -i -e '/^set_perm_recursive/d' \
+            -e 's/^kernel.string=.*/kernel.string=Nebula Prime KSU Next (spaced)/' \
+            -e '/^## AnyKernel install/,/^## end install/c\## AnyKernel install\nsplit_boot;\nflash_boot;\n## end install' anykernel.sh
+          cp ../src/out/arch/arm64/boot/Image.gz-dtb .
+          zip -qr9 ../Nebula-Prime-KSUNext.zip . -x '.git/*' README.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel
+          path: Nebula-Prime-KSUNext.zip
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log

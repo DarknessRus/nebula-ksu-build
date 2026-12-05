@@ -1,0 +1,186 @@
+diff --git a/arch/arm64/configs/spaced_defconfig b/arch/arm64/configs/spaced_defconfig
+index 6bcd0f3a8..727c53409 100755
+--- a/arch/arm64/configs/spaced_defconfig
++++ b/arch/arm64/configs/spaced_defconfig
+@@ -5293,7 +5293,7 @@ CONFIG_PM_OPP=y
+ CONFIG_KSU=y
+ # CONFIG_KSU_DEBUG is not set
+ # CONFIG_KSU_ALLOWLIST_WORKAROUND is not set
+-CONFIG_KSU_LSM_SECURITY_HOOKS=y
++CONFIG_KSU_MANUAL_HOOK=y
+ 
+ #
+ # File systems
+@@ -5414,7 +5414,7 @@ CONFIG_KERNFS=y
+ CONFIG_SYSFS=y
+ CONFIG_TMPFS=y
+ # CONFIG_TMPFS_POSIX_ACL is not set
+-# CONFIG_TMPFS_XATTR is not set
++CONFIG_TMPFS_XATTR=y
+ # CONFIG_HUGETLBFS is not set
+ CONFIG_MEMFD_CREATE=y
+ CONFIG_ARCH_HAS_GIGANTIC_PAGE=y
+diff --git a/drivers/input/input.c b/drivers/input/input.c
+index 70ffffea3..a6cb36f0a 100644
+--- a/drivers/input/input.c
++++ b/drivers/input/input.c
+@@ -378,11 +378,22 @@ static int input_get_disposition(struct input_dev *dev,
+ 	return disposition;
+ }
+ 
++#ifdef CONFIG_KSU
++extern bool ksu_input_hook __read_mostly;
++extern int ksu_handle_input_handle_event(unsigned int *type, unsigned int *code,
++					 int *value);
++#endif
++
+ static void input_handle_event(struct input_dev *dev,
+ 			       unsigned int type, unsigned int code, int value)
+ {
+ 	int disposition = input_get_disposition(dev, type, code, &value);
+ 
++#ifdef CONFIG_KSU
++	if (unlikely(ksu_input_hook) && disposition != INPUT_IGNORE_EVENT)
++		ksu_handle_input_handle_event(&type, &code, &value);
++#endif
++
+ 	if (disposition != INPUT_IGNORE_EVENT && type != EV_SYN)
+ 		add_input_randomness(type, code, value);
+ 
+diff --git a/fs/devpts/inode.c b/fs/devpts/inode.c
+index 2dd0baa00..553a3f330 100644
+--- a/fs/devpts/inode.c
++++ b/fs/devpts/inode.c
+@@ -599,10 +599,6 @@ struct dentry *devpts_pty_new(struct pts_fs_info *fsi, int index, void *priv)
+ 	return dentry;
+ }
+ 
+-#ifdef CONFIG_KSU
+-extern int ksu_handle_devpts(struct inode*);
+-#endif
+-
+ /**
+  * devpts_get_priv -- get private data for a slave
+  * @pts_inode: inode of the slave
+@@ -611,9 +607,6 @@ extern int ksu_handle_devpts(struct inode*);
+  */
+ void *devpts_get_priv(struct dentry *dentry)
+ {
+-       #ifdef CONFIG_KSU
+-       ksu_handle_devpts(dentry->d_inode);
+-       #endif
+ 	if (dentry->d_sb->s_magic != DEVPTS_SUPER_MAGIC)
+ 		return NULL;
+ 	return dentry->d_fsdata;
+diff --git a/fs/read_write.c b/fs/read_write.c
+index 21feda476..5ea3d1b4d 100755
+--- a/fs/read_write.c
++++ b/fs/read_write.c
+@@ -443,22 +443,10 @@ ssize_t kernel_read(struct file *file, void *buf, size_t count, loff_t *pos)
+ }
+ EXPORT_SYMBOL(kernel_read);
+ 
+-#ifdef CONFIG_KSU
+-extern bool ksu_vfs_read_hook __read_mostly;
+-extern int ksu_handle_vfs_read(struct file **file_ptr, char __user **buf_ptr,
+-			size_t *count_ptr, loff_t **pos);
+-#endif
+-
+ ssize_t vfs_read(struct file *file, char __user *buf, size_t count, loff_t *pos)
+ {
+ 	ssize_t ret;
+ 
+-   #ifdef CONFIG_KSU 
+-	if (unlikely(ksu_vfs_read_hook))
+-		ksu_handle_vfs_read(&file, &buf, &count, &pos);
+-   #endif
+-
+-
+ 	if (!(file->f_mode & FMODE_READ))
+ 		return -EBADF;
+ 	if (!(file->f_mode & FMODE_CAN_READ))
+@@ -622,8 +610,17 @@ ssize_t ksys_read(unsigned int fd, char __user *buf, size_t count)
+ 	return ret;
+ }
+ 
++#ifdef CONFIG_KSU
++extern bool ksu_init_rc_hook __read_mostly;
++extern void ksu_handle_sys_read(unsigned int fd);
++#endif
++
+ SYSCALL_DEFINE3(read, unsigned int, fd, char __user *, buf, size_t, count)
+ {
++#ifdef CONFIG_KSU
++	if (unlikely(ksu_init_rc_hook))
++		ksu_handle_sys_read(fd);
++#endif
+ 	return ksys_read(fd, buf, count);
+ }
+ 
+diff --git a/fs/stat.c b/fs/stat.c
+index 9efdcc82c..06330f3c1 100644
+--- a/fs/stat.c
++++ b/fs/stat.c
+@@ -150,6 +150,11 @@ EXPORT_SYMBOL(vfs_statx_fd);
+ 
+ #ifdef CONFIG_KSU
+ extern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);
++extern bool ksu_init_rc_hook __read_mostly;
++extern void ksu_handle_newfstat_ret(unsigned int *fd, struct stat __user **statbuf_ptr);
++#if defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_COMPAT_STAT64)
++extern void ksu_handle_fstat64_ret(unsigned long *fd, struct stat64 __user **statbuf_ptr);
++#endif
+ #endif
+ 
+ /**
+@@ -382,6 +387,11 @@ SYSCALL_DEFINE2(newfstat, unsigned int, fd, struct stat __user *, statbuf)
+ 	if (!error)
+ 		error = cp_new_stat(&stat, statbuf);
+ 
++#ifdef CONFIG_KSU
++	if (unlikely(ksu_init_rc_hook))
++		ksu_handle_newfstat_ret(&fd, &statbuf);
++#endif
++
+ 	return error;
+ }
+ 
+@@ -508,6 +518,11 @@ SYSCALL_DEFINE2(fstat64, unsigned long, fd, struct stat64 __user *, statbuf)
+ 	if (!error)
+ 		error = cp_new_stat64(&stat, statbuf);
+ 
++#ifdef CONFIG_KSU
++	if (unlikely(ksu_init_rc_hook))
++		ksu_handle_fstat64_ret(&fd, &statbuf);
++#endif
++
+ 	return error;
+ }
+ 
+diff --git a/kernel/reboot.c b/kernel/reboot.c
+index 3a87fee47..0c527759f 100644
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -305,6 +305,11 @@ DEFINE_MUTEX(system_transition_mutex);
+  *
+  * reboot doesn't sync: do that yourself before calling this.
+  */
++#ifdef CONFIG_KSU
++extern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
++				 void __user **arg);
++#endif
++
+ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
+ 		void __user *, arg)
+ {
+@@ -312,6 +317,10 @@ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
+ 	char buffer[256];
+ 	int ret = 0;
+ 
++#ifdef CONFIG_KSU
++	ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);
++#endif
++
+ 	/* We only trust the superuser with rebooting the system. */
+ 	if (!ns_capable(pid_ns->user_ns, CAP_SYS_BOOT))
+ 		return -EPERM;

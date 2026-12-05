@@ -13,7 +13,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -21,7 +21,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison flex zstd zip cpio libssl-dev libelf-dev \
-            libarchive-tools libc++-dev libc++abi-dev \
+            libarchive-tools libc++-dev libc++abi-dev libxml2 \
             gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
       - name: Sources

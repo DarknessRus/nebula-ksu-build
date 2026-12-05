@@ -8,7 +8,7 @@ on:
 env:
   KERNEL_REPO: https://github.com/HELLINFIX/android_kernel_realme_spaced_NebulaPrime
   KERNEL_COMMIT: e444281b99090ce7eea1edba88a8b79d1c0f7359   # branch Nebula-Prime+
-  KSU_COMMIT: e5f5ec998de88b9fc43c62cff8f7ae12d3f4800a      # KernelSU-Next legacy
+  KSU_COMMIT: 465490a26667ba4cf00b3be975a7e28e53978829      # KernelSU-Next legacy
   AK3_COMMIT: 743cf2b5695bb02a199d79c0e1792362a8ee46bf
 
 jobs:

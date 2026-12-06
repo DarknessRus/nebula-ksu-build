@@ -184,3 +184,15 @@ index 3a87fee47..0c527759f 100644
  	/* We only trust the superuser with rebooting the system. */
  	if (!ns_capable(pid_ns->user_ns, CAP_SYS_BOOT))
  		return -EPERM;
+
+diff --git a/net/ipv4/tcp_cong.c b/net/ipv4/tcp_cong.c
+--- a/net/ipv4/tcp_cong.c
++++ b/net/ipv4/tcp_cong.c
+@@ -221,7 +221,3 @@ int tcp_set_default_congestion_control(struct net *net, const char *name)
+-    /* Prevent vendor/user from changing algorithm */
+-    if (strcmp(name, "westwood") != 0)
+-        return -EPERM;
+-
+ 	struct tcp_congestion_ops *ca;
+ 	const struct tcp_congestion_ops *prev;
+ 	int ret;

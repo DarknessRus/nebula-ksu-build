@@ -24,7 +24,7 @@ jobs:
             libarchive-tools libc++-dev libc++abi-dev libxml2 \
             gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
-      - name: Sources
+      - name: Sources # retry after charging patch correction
         run: |
           git init -q src && cd src
           git remote add origin "$KERNEL_REPO"

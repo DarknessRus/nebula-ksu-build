@@ -31,6 +31,7 @@ jobs:
           git fetch -q --depth 1 origin "$KERNEL_COMMIT"
           git checkout -q FETCH_HEAD
           git apply --verbose ../ksu-next-nebula.patch
+          git apply --verbose ../charging-current-2a.patch
           rm -rf KernelSU-Next
           # full history is required: the KSU version number is the commit count
           git clone -q https://github.com/KernelSU-Next/KernelSU-Next KernelSU-Next

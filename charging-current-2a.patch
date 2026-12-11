@@ -8,7 +8,7 @@ diff --git a/drivers/power/supply/mediatek/charger/mtk_charger_init.h b/drivers/
  
  /* sw jeita */
  #define JEITA_TEMP_ABOVE_T4_CV	4240000
- diff --git a/arch/arm64/boot/dts/mediatek/mt6781.dts b/arch/arm64/boot/dts/mediatek/mt6781.dts
+diff --git a/arch/arm64/boot/dts/mediatek/mt6781.dts b/arch/arm64/boot/dts/mediatek/mt6781.dts
 --- a/arch/arm64/boot/dts/mediatek/mt6781.dts
 +++ b/arch/arm64/boot/dts/mediatek/mt6781.dts
 @@ -4869,6 +4869,6 @@

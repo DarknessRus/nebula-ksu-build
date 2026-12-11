@@ -11,7 +11,7 @@ diff --git a/drivers/power/supply/mediatek/charger/mtk_charger_init.h b/drivers/
  diff --git a/arch/arm64/boot/dts/mediatek/mt6781.dts b/arch/arm64/boot/dts/mediatek/mt6781.dts
 --- a/arch/arm64/boot/dts/mediatek/mt6781.dts
 +++ b/arch/arm64/boot/dts/mediatek/mt6781.dts
-@@ -4869,5 +4869,5 @@
+@@ -4869,6 +4869,6 @@
  		/* dynamic mivr */
  		min_charger_voltage_1 = <4400000>;
  		min_charger_voltage_2 = <4200000>;

@@ -1,0 +1,9 @@
+diff --git a/arch/arm64/configs/spaced_defconfig b/arch/arm64/configs/spaced_defconfig
+--- a/arch/arm64/configs/spaced_defconfig
++++ b/arch/arm64/configs/spaced_defconfig
+@@ -832,7 +832,7 @@ CONFIG_PHYS_ADDR_T_64BIT=y
+-# CONFIG_KSM is not set
++CONFIG_KSM=y
+ CONFIG_DEFAULT_MMAP_MIN_ADDR=4096
+ CONFIG_ARCH_SUPPORTS_MEMORY_FAILURE=y
+ # CONFIG_MEMORY_FAILURE is not set

@@ -2,7 +2,7 @@ name: Nebula Prime + KernelSU Next
 
 on:
   push:
-    branches: [main]
+    branches: [main, zram-ksm-experimental]
   workflow_dispatch:
 
 env:

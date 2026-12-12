@@ -1,8 +1,13 @@
 #!/system/bin/sh
 KSM=/sys/kernel/mm/ksm
 [ -d "$KSM" ] || { echo "KSM is not available in this kernel"; exit 1; }
+
+# Conservative scan rate for a phone: 100 pages per second.
+[ -w "$KSM/pages_to_scan" ] && echo 100 > "$KSM/pages_to_scan"
+[ -w "$KSM/sleep_millisecs" ] && echo 1000 > "$KSM/sleep_millisecs"
 echo 1 > "$KSM/run" || { echo "Cannot enable KSM"; exit 1; }
-echo "KSM enabled for testing."
+
+echo "KSM enabled with conservative scan rate (100 pages/sec)."
 for f in pages_shared pages_sharing pages_unshared full_scans; do
     [ -r "$KSM/$f" ] && echo "$f: $(cat "$KSM/$f")"
 done

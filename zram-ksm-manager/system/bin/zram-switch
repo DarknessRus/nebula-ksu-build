@@ -61,6 +61,11 @@ if [ -n "$ACTIVE_DEV" ]; then
         exit 1
     fi
     if ! swapoff "$ACTIVE_DEV"; then
+        # If swapoff returned an error after deactivating the device, restore
+        # the existing swap header without resetting or rewriting its pages.
+        if ! awk '$1 ~ /zram0$/ {found=1} END {exit !found}' /proc/swaps; then
+            swapon -p "$PRIORITY" "$ACTIVE_DEV" >/dev/null 2>&1
+        fi
         say "ERROR: swapoff failed; zram was not reset."
         exit 1
     fi

@@ -1,0 +1,5 @@
+#!/system/bin/sh
+KSM=/sys/kernel/mm/ksm
+[ -d "$KSM" ] || { echo "KSM is not available in this kernel"; exit 1; }
+echo 0 > "$KSM/run" || { echo "Cannot disable KSM"; exit 1; }
+echo "KSM scanner stopped. Existing merged pages may remain until naturally broken."

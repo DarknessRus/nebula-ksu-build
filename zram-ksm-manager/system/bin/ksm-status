@@ -1,0 +1,9 @@
+#!/system/bin/sh
+KSM=/sys/kernel/mm/ksm
+if [ ! -d "$KSM" ]; then
+    echo "KSM: unavailable"
+    exit 1
+fi
+for f in run pages_to_scan sleep_millisecs pages_shared pages_sharing pages_unshared pages_volatile full_scans; do
+    [ -r "$KSM/$f" ] && echo "$f: $(cat "$KSM/$f")"
+done

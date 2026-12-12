@@ -32,6 +32,7 @@ jobs:
           git checkout -q FETCH_HEAD
           git apply --verbose ../ksu-next-nebula.patch
           git apply --verbose ../charging-current-2a.patch
+          git apply --verbose ../zram-ksm.patch
           rm -rf KernelSU-Next
           # full history is required: the KSU version number is the commit count
           git clone -q https://github.com/KernelSU-Next/KernelSU-Next KernelSU-Next
@@ -51,7 +52,7 @@ jobs:
           cd src
           M="make -j$(nproc) O=out ARCH=arm64 CC=clang LLVM=1 CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           $M spaced_defconfig
-          for o in CONFIG_KSU=y CONFIG_KSU_MANUAL_HOOK=y CONFIG_TMPFS_XATTR=y CONFIG_OVERLAY_FS=y; do
+          for o in CONFIG_KSU=y CONFIG_KSU_MANUAL_HOOK=y CONFIG_TMPFS_XATTR=y CONFIG_OVERLAY_FS=y CONFIG_ZRAM=y CONFIG_ZSMALLOC=y CONFIG_CRYPTO_LZ4=y CONFIG_CRYPTO_ZSTD=y CONFIG_KSM=y; do
             grep -qx "$o" out/.config || { echo "missing $o"; exit 1; }
           done
           # needed for the KSU preinit runner
@@ -71,10 +72,22 @@ jobs:
           cp ../src/out/arch/arm64/boot/Image.gz-dtb .
           zip -qr9 ../Nebula-Prime-KSUNext.zip . -x '.git/*' README.md
 
+      - name: Package ZRAM/KSM manager
+        run: |
+          mkdir -p zram-ksm-manager/system/bin
+          chmod 0755 zram-ksm-manager/action.sh zram-ksm-manager/service.sh
+          chmod 0755 zram-ksm-manager/system/bin/*
+          (cd zram-ksm-manager && zip -qr9 ../Nebula-ZRAM-KSM-Manager.zip .)
+
       - uses: actions/upload-artifact@v4
         with:
           name: kernel
           path: Nebula-Prime-KSUNext.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zram-ksm-manager
+          path: Nebula-ZRAM-KSM-Manager.zip
 
       - uses: actions/upload-artifact@v4
         if: always()

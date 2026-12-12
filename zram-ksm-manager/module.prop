@@ -1,0 +1,6 @@
+id=nebula_zram_ksm_manager
+name=Nebula ZRAM + KSM Manager
+version=1.0
+versionCode=1
+author=DarknessRus
+description=Manual LZ4/ZSTD ZRAM switching and optional KSM test controls for Nebula Prime (spaced).

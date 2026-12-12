@@ -30,7 +30,7 @@ PRIORITY=$(awk '$1 ~ /zram0$/ {print $5; exit}' /proc/swaps)
 
 SIZE=$(cat "$SYS/disksize" 2>/dev/null)
 INIT=$(cat "$SYS/initstate" 2>/dev/null)
-CURRENT=$(sed -n 's/.*\\[\\([^]]*\\)\\].*/\\1/p' "$SYS/comp_algorithm")
+CURRENT=$(sed -n 's/.*\[\([^]]*\)\].*/\1/p' "$SYS/comp_algorithm")
 [ -n "$CURRENT" ] || CURRENT=$(cat "$SYS/comp_algorithm" 2>/dev/null | awk '{print $1}')
 case "$CURRENT" in
     lz4) NEXT=zstd ;;

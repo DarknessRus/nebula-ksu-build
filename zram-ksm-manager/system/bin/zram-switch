@@ -1,0 +1,119 @@
+#!/system/bin/sh
+# Safely switch the active zram0 compressor between LZ4 and ZSTD.
+SYS=/sys/block/zram0
+DEV=/dev/block/zram0
+LOG=/data/adb/nebula-zram-ksm.log
+
+mkdir -p /data/adb
+exec >>"$LOG" 2>&1
+
+say() { echo "[zram-switch] $*"; }
+
+[ -d "$SYS" ] || { say "ERROR: zram0 sysfs node not found"; exit 1; }
+[ -e "$DEV" ] || { [ -e /dev/zram0 ] && DEV=/dev/zram0; }
+[ -e "$DEV" ] || { say "ERROR: zram0 block device not found"; exit 1; }
+
+for cmd in awk sed mkswap swapon swapoff; do
+    command -v "$cmd" >/dev/null 2>&1 || {
+        say "ERROR: required command '$cmd' is missing"
+        exit 1
+    }
+done
+
+AVAILABLE=$(awk '/^MemAvailable:/ {print $2; exit}' /proc/meminfo)
+[ -n "$AVAILABLE" ] || AVAILABLE=0
+ACTIVE_DEV=$(awk '$1 ~ /zram0$/ {print $1; exit}' /proc/swaps)
+USED_KB=$(awk '$1 ~ /zram0$/ {print $4; exit}' /proc/swaps)
+PRIORITY=$(awk '$1 ~ /zram0$/ {print $5; exit}' /proc/swaps)
+[ -n "$USED_KB" ] || USED_KB=0
+[ -n "$PRIORITY" ] || PRIORITY=100
+
+SIZE=$(cat "$SYS/disksize" 2>/dev/null)
+INIT=$(cat "$SYS/initstate" 2>/dev/null)
+CURRENT=$(sed -n 's/.*\\[\\([^]]*\\)\\].*/\\1/p' "$SYS/comp_algorithm")
+[ -n "$CURRENT" ] || CURRENT=$(cat "$SYS/comp_algorithm" 2>/dev/null | awk '{print $1}')
+case "$CURRENT" in
+    lz4) NEXT=zstd ;;
+    zstd) NEXT=lz4 ;;
+    *) NEXT=lz4 ;;
+esac
+
+say "Current=$CURRENT Target=$NEXT Init=$INIT Active=${ACTIVE_DEV:-no} Used=${USED_KB}kB MemAvailable=${AVAILABLE}kB"
+
+# An uninitialized zram device can change compressor without reset.
+if [ "$INIT" = "0" ]; then
+    echo "$NEXT" > "$SYS/comp_algorithm" || { say "ERROR: cannot set compressor"; exit 1; }
+    say "Compressor set to $NEXT; it will be used when zram is initialized."
+    exit 0
+fi
+
+case "$SIZE" in
+    ''|0) say "ERROR: invalid current disksize '$SIZE'"; exit 1 ;;
+esac
+
+# swapoff moves all compressed pages back into RAM. Refuse when free memory
+# is not comfortably larger than the amount currently stored in zram.
+if [ -n "$ACTIVE_DEV" ]; then
+    REQUIRED=$((USED_KB + 262144))
+    if [ "$AVAILABLE" -lt "$REQUIRED" ]; then
+        say "ABORT: need at least ${REQUIRED}kB MemAvailable; have ${AVAILABLE}kB."
+        say "Close apps / reduce swap use and try again. No changes were made."
+        exit 1
+    fi
+    if ! swapoff "$ACTIVE_DEV"; then
+        say "ERROR: swapoff failed; zram was not reset."
+        exit 1
+    fi
+    if awk '$1 ~ /zram0$/ {found=1} END {exit !found}' /proc/swaps; then
+        say "ERROR: zram0 is still active; refusing to reset."
+        exit 1
+    fi
+fi
+
+restore_old() {
+    say "Attempting rollback to $CURRENT..."
+    echo 1 > "$SYS/reset" 2>/dev/null
+    echo "$CURRENT" > "$SYS/comp_algorithm" 2>/dev/null
+    echo "$SIZE" > "$SYS/disksize" 2>/dev/null
+    if [ -n "$ACTIVE_DEV" ]; then
+        mkswap "$ACTIVE_DEV" >/dev/null 2>&1
+        swapon -p "$PRIORITY" "$ACTIVE_DEV" >/dev/null 2>&1
+    fi
+}
+
+if ! echo 1 > "$SYS/reset"; then
+    say "ERROR: zram reset failed (device may still be busy)."
+    if [ -n "$ACTIVE_DEV" ]; then
+        mkswap "$ACTIVE_DEV" >/dev/null 2>&1
+        swapon -p "$PRIORITY" "$ACTIVE_DEV" >/dev/null 2>&1
+    fi
+    exit 1
+fi
+
+if ! echo "$NEXT" > "$SYS/comp_algorithm"; then
+    say "ERROR: failed to select $NEXT."
+    restore_old
+    exit 1
+fi
+
+if ! echo "$SIZE" > "$SYS/disksize"; then
+    say "ERROR: failed to restore zram disksize."
+    restore_old
+    exit 1
+fi
+
+if [ -n "$ACTIVE_DEV" ]; then
+    if ! mkswap "$ACTIVE_DEV" >/dev/null 2>&1; then
+        say "ERROR: mkswap failed."
+        restore_old
+        exit 1
+    fi
+    if ! swapon -p "$PRIORITY" "$ACTIVE_DEV"; then
+        say "ERROR: swapon failed."
+        restore_old
+        exit 1
+    fi
+fi
+
+say "SUCCESS: zram0 now uses $NEXT; disksize=$SIZE; priority=$PRIORITY."
+exit 0

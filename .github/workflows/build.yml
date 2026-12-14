@@ -53,7 +53,8 @@ jobs:
               raise SystemExit("ZSTD default verification failed")
           PY
           git diff --check
-          git diff --exit-code -- drivers/block/zram/zram_drv.c && { echo "ZSTD change missing"; exit 1; } || true
+          git diff --quiet -- drivers/block/zram/zram_drv.c && { echo "ZSTD change missing"; exit 1; }
+          test "$(git diff --numstat -- drivers/block/zram/zram_drv.c)" = "$(printf '1\\t1\\tdrivers/block/zram/zram_drv.c')"
           test "$(grep -c 'default_compressor = "zstd"' drivers/block/zram/zram_drv.c)" -eq 1
           rm -rf KernelSU-Next
           git clone -q https://github.com/KernelSU-Next/KernelSU-Next KernelSU-Next

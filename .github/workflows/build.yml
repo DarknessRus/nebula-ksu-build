@@ -42,7 +42,9 @@ jobs:
           git -C KernelSU-Next checkout -q "$KSU_COMMIT"
           test -f drivers/kernelsu/Kconfig
           grep -q 'default_compressor = "zstd"' drivers/block/zram/zram_drv.c
-          grep -q 'CONFIG_CRYPTO_ZSTD=y' arch/arm64/configs/spaced_defconfig
+          grep -qx 'CONFIG_CRYPTO_ZSTD=y' arch/arm64/configs/spaced_defconfig
+          grep -qx 'CONFIG_ZSTD_COMPRESS=y' arch/arm64/configs/spaced_defconfig
+          grep -qx 'CONFIG_ZSTD_DECOMPRESS=y' arch/arm64/configs/spaced_defconfig
 
       - name: Toolchain (same as the Nebula author uses)
         run: |
@@ -57,7 +59,7 @@ jobs:
           cd src
           M="make -j$(nproc) O=out ARCH=arm64 CC=clang LLVM=1 CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           $M spaced_defconfig
-          for o in CONFIG_KSU=y CONFIG_KSU_MANUAL_HOOK=y CONFIG_TMPFS_XATTR=y CONFIG_OVERLAY_FS=y CONFIG_CRYPTO_ZSTD=y; do
+          for o in CONFIG_KSU=y CONFIG_KSU_MANUAL_HOOK=y CONFIG_TMPFS_XATTR=y CONFIG_OVERLAY_FS=y CONFIG_CRYPTO_ZSTD=y CONFIG_ZSTD_COMPRESS=y CONFIG_ZSTD_DECOMPRESS=y; do
             grep -qx "$o" out/.config || { echo "missing $o"; exit 1; }
           done
           $M headers_install INSTALL_HDR_PATH="$PWD/out/usr"

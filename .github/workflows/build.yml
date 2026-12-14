@@ -58,7 +58,7 @@ jobs:
           if "# CONFIG_KSM is not set" not in lines:
               raise SystemExit("Expected KSM to remain disabled in the base config")
 
-          path.write_text("\\n".join(lines) + "\\n")
+          path.write_text("\n".join(lines) + "\n")
           result = path.read_text().splitlines()
           for setting in (new, "CONFIG_KRETPROBES=y", "# CONFIG_KSM is not set"):
               if result.count(setting) != 1:

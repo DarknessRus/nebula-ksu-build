@@ -1,6 +1,10 @@
-*** Begin Patch
-*** Update File: drivers/block/zram/zram_drv.c
-@@
+diff --git a/drivers/block/zram/zram_drv.c b/drivers/block/zram/zram_drv.c
+--- a/drivers/block/zram/zram_drv.c
++++ b/drivers/block/zram/zram_drv.c
+@@ -41,7 +41,7 @@ static DEFINE_MUTEX(zram_index_mutex);
+ 
+ static int zram_major;
 -static const char *default_compressor = "lz4";
 +static const char *default_compressor = "zstd";
-*** End Patch
+ 
+ /* Module params (documentation at end) */

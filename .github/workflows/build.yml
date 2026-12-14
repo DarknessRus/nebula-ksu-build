@@ -2,7 +2,7 @@ name: Nebula Prime + KernelSU Next
 
 on:
   push:
-    branches: [main]
+    branches: [main, crdroid-12.11-zstd-test]
   workflow_dispatch:
 
 env:

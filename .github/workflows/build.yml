@@ -54,7 +54,7 @@ jobs:
           PY
           git diff --check
           git diff --quiet -- drivers/block/zram/zram_drv.c && { echo "ZSTD change missing"; exit 1; }
-          test "$(git diff --numstat -- drivers/block/zram/zram_drv.c)" = "$(printf '1\\t1\\tdrivers/block/zram/zram_drv.c')"
+          git diff --numstat -- drivers/block/zram/zram_drv.c | awk '$1 == 1 && $2 == 1 && $3 == "drivers/block/zram/zram_drv.c" { ok = 1 } END { exit !ok }'
           test "$(grep -c 'default_compressor = "zstd"' drivers/block/zram/zram_drv.c)" -eq 1
           rm -rf KernelSU-Next
           git clone -q https://github.com/KernelSU-Next/KernelSU-Next KernelSU-Next

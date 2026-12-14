@@ -1,0 +1,6 @@
+*** Begin Patch
+*** Update File: drivers/block/zram/zram_drv.c
+@@
+-static const char *default_compressor = "lz4";
++static const char *default_compressor = "zstd";
+*** End Patch

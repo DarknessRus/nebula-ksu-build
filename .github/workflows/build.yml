@@ -38,6 +38,26 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
+          path = Path("arch/arm64/configs/spaced_defconfig")
+          source = path.read_text()
+          old = "# CONFIG_KSM is not set"
+          new = "CONFIG_KSM=y"
+
+          count = source.splitlines().count(old)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one disabled KSM entry, found {count}")
+          if new in source.splitlines():
+              raise SystemExit("KSM is already enabled; refusing an ambiguous edit")
+
+          path.write_text(source.replace(old, new, 1))
+          result = path.read_text().splitlines()
+          if result.count(new) != 1 or old in result:
+              raise SystemExit("KSM config verification failed")
+          PY
+          grep -qx 'CONFIG_KSM=y' arch/arm64/configs/spaced_defconfig
+          python3 - <<'PY'
+          from pathlib import Path
+
           path = Path("drivers/block/zram/zram_drv.c")
           source = path.read_text()
           old = 'static const char *default_compressor = "lz4";'
@@ -78,7 +98,7 @@ jobs:
           cd src
           M="make -j$(nproc) O=out ARCH=arm64 CC=clang LLVM=1 CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           $M spaced_defconfig
-          for o in CONFIG_KSU=y CONFIG_KSU_MANUAL_HOOK=y CONFIG_TMPFS_XATTR=y CONFIG_OVERLAY_FS=y CONFIG_CRYPTO_ZSTD=y CONFIG_ZSTD_COMPRESS=y CONFIG_ZSTD_DECOMPRESS=y; do
+          for o in CONFIG_KSU=y CONFIG_KSU_MANUAL_HOOK=y CONFIG_TMPFS_XATTR=y CONFIG_OVERLAY_FS=y CONFIG_CRYPTO_ZSTD=y CONFIG_ZSTD_COMPRESS=y CONFIG_ZSTD_DECOMPRESS=y CONFIG_KSM=y; do
             grep -qx "$o" out/.config || { echo "missing $o"; exit 1; }
           done
           $M headers_install INSTALL_HDR_PATH="$PWD/out/usr"

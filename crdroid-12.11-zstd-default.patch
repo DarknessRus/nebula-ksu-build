@@ -1,6 +1,7 @@
 diff --git a/drivers/block/zram/zram_drv.c b/drivers/block/zram/zram_drv.c
 --- a/drivers/block/zram/zram_drv.c
 +++ b/drivers/block/zram/zram_drv.c
-@@ -44 +44 @@ static int zram_major;
+@@ -43,2 +43,2 @@
+ static int zram_major;
 -static const char *default_compressor = "lz4";
 +static const char *default_compressor = "zstd";

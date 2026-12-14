@@ -72,7 +72,7 @@ jobs:
           git checkout -q FETCH_HEAD
           sed -i -e '/^set_perm_recursive/d' \
             -e 's/^kernel.string=.*/kernel.string=Nebula Prime KSU Next ZSTD (spaced)/' \
-            -e '/^## AnyKernel install/,/^## end install/c\\## AnyKernel install\\nsplit_boot;\\nflash_boot;\\n## end install' anykernel.sh
+            -e '/^## AnyKernel install/,/^## end install/c\## AnyKernel install\nsplit_boot;\nflash_boot;\n## end install' anykernel.sh
           cp ../src/out/arch/arm64/boot/Image.gz-dtb .
           zip -qr9 ../Nebula-Prime-KSUNext-ZSTD.zip . -x '.git/*' README.md
 

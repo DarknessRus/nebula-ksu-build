@@ -35,8 +35,26 @@ jobs:
           git apply ../ksu-next-nebula.patch
           git apply --check ../charging-current-2a.patch
           git apply ../charging-current-2a.patch
-          git apply --check ../crdroid-12.11-zstd-default.patch
-          git apply ../crdroid-12.11-zstd-default.patch
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("drivers/block/zram/zram_drv.c")
+          source = path.read_text()
+          old = 'static const char *default_compressor = "lz4";'
+          new = 'static const char *default_compressor = "zstd";'
+
+          count = source.count(old)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one LZ4 default, found {count}")
+
+          path.write_text(source.replace(old, new, 1))
+          result = path.read_text()
+          if result.count(new) != 1 or old in result:
+              raise SystemExit("ZSTD default verification failed")
+          PY
+          git diff --check
+          git diff --exit-code -- drivers/block/zram/zram_drv.c && { echo "ZSTD change missing"; exit 1; } || true
+          test "$(grep -c 'default_compressor = "zstd"' drivers/block/zram/zram_drv.c)" -eq 1
           rm -rf KernelSU-Next
           git clone -q https://github.com/KernelSU-Next/KernelSU-Next KernelSU-Next
           git -C KernelSU-Next checkout -q "$KSU_COMMIT"

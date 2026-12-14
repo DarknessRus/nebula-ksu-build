@@ -39,22 +39,34 @@ jobs:
           from pathlib import Path
 
           path = Path("arch/arm64/configs/spaced_defconfig")
-          source = path.read_text()
-          old = "# CONFIG_KSM is not set"
-          new = "CONFIG_KSM=y"
+          lines = path.read_text().splitlines()
 
-          count = source.splitlines().count(old)
-          if count != 1:
-              raise SystemExit(f"Expected exactly one disabled KSM entry, found {count}")
-          if new in source.splitlines():
-              raise SystemExit("KSM is already enabled; refusing an ambiguous edit")
+          old = "# CONFIG_KPROBES is not set"
+          new = "CONFIG_KPROBES=y"
+          if lines.count(old) != 1:
+              raise SystemExit(f"Expected exactly one disabled KPROBES entry, found {lines.count(old)}")
+          if any(line.startswith(("CONFIG_KPROBES=", "# CONFIG_KPROBES")) for line in lines if line != old):
+              raise SystemExit("KPROBES already has an explicit setting; refusing an ambiguous edit")
+          if any(line.startswith(("CONFIG_KRETPROBES=", "# CONFIG_KRETPROBES")) for line in lines):
+              raise SystemExit("KRETPROBES already has an explicit setting; refusing an ambiguous edit")
 
-          path.write_text(source.replace(old, new, 1))
+          index = lines.index(old)
+          lines[index:index + 1] = [new, "CONFIG_KRETPROBES=y"]
+
+          if "CONFIG_KSM=y" in lines:
+              raise SystemExit("KSM must remain disabled")
+          if "# CONFIG_KSM is not set" not in lines:
+              raise SystemExit("Expected KSM to remain disabled in the base config")
+
+          path.write_text("\\n".join(lines) + "\\n")
           result = path.read_text().splitlines()
-          if result.count(new) != 1 or old in result:
-              raise SystemExit("KSM config verification failed")
+          for setting in (new, "CONFIG_KRETPROBES=y", "# CONFIG_KSM is not set"):
+              if result.count(setting) != 1:
+                  raise SystemExit(f"Config verification failed: {setting}")
           PY
-          grep -qx 'CONFIG_KSM=y' arch/arm64/configs/spaced_defconfig
+          grep -qx 'CONFIG_KPROBES=y' arch/arm64/configs/spaced_defconfig
+          grep -qx 'CONFIG_KRETPROBES=y' arch/arm64/configs/spaced_defconfig
+          grep -qx '# CONFIG_KSM is not set' arch/arm64/configs/spaced_defconfig
           python3 - <<'PY'
           from pathlib import Path
 
@@ -98,9 +110,10 @@ jobs:
           cd src
           M="make -j$(nproc) O=out ARCH=arm64 CC=clang LLVM=1 CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
           $M spaced_defconfig
-          for o in CONFIG_KSU=y CONFIG_KSU_MANUAL_HOOK=y CONFIG_TMPFS_XATTR=y CONFIG_OVERLAY_FS=y CONFIG_CRYPTO_ZSTD=y CONFIG_ZSTD_COMPRESS=y CONFIG_ZSTD_DECOMPRESS=y CONFIG_KSM=y; do
+          for o in CONFIG_KSU=y CONFIG_KSU_MANUAL_HOOK=y CONFIG_TMPFS_XATTR=y CONFIG_OVERLAY_FS=y CONFIG_CRYPTO_ZSTD=y CONFIG_ZSTD_COMPRESS=y CONFIG_ZSTD_DECOMPRESS=y CONFIG_KPROBES=y CONFIG_KRETPROBES=y; do
             grep -qx "$o" out/.config || { echo "missing $o"; exit 1; }
           done
+          grep -qx '# CONFIG_KSM is not set' out/.config
           $M headers_install INSTALL_HDR_PATH="$PWD/out/usr"
           $M CONFIG_NO_ERROR_ON_MISMATCH=y 2>&1 | tee ../build.log
           grep -q ' ksu_handle_sys_reboot$' out/System.map

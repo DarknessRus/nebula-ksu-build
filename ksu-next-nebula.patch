@@ -199,7 +199,7 @@ diff --git a/net/ipv4/tcp_cong.c b/net/ipv4/tcp_cong.c
 diff --git a/drivers/media/platform/mtk-vcodec/mtk_vcodec_dec.c b/drivers/media/platform/mtk-vcodec/mtk_vcodec_dec.c
 --- a/drivers/media/platform/mtk-vcodec/mtk_vcodec_dec.c
 +++ b/drivers/media/platform/mtk-vcodec/mtk_vcodec_dec.c
-@@ -1602,12 +1602,12 @@ static int vidioc_vdec_s_fmt(struct file *file, void *priv,
+@@ -1602,11 +1602,11 @@ static int vidioc_vdec_s_fmt(struct file *file, void *priv,
  	if ((f->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE) &&
  		vb2_is_busy(&ctx->m2m_ctx->out_q_ctx.q)) {
  		mtk_v4l2_err("out_q_ctx buffers already requested");

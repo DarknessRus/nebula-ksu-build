@@ -196,3 +196,20 @@ diff --git a/net/ipv4/tcp_cong.c b/net/ipv4/tcp_cong.c
  	struct tcp_congestion_ops *ca;
  	const struct tcp_congestion_ops *prev;
  	int ret;
+diff --git a/drivers/media/platform/mtk-vcodec/mtk_vcodec_dec.c b/drivers/media/platform/mtk-vcodec/mtk_vcodec_dec.c
+--- a/drivers/media/platform/mtk-vcodec/mtk_vcodec_dec.c
++++ b/drivers/media/platform/mtk-vcodec/mtk_vcodec_dec.c
+@@ -2816,6 +2816,8 @@ static const struct v4l2_ctrl_config mtk_interlacing_ctrl = {
+ 	.step = 1,
+ 	.def = 0,
++	.flags = V4L2_CTRL_FLAG_VOLATILE |
++		 V4L2_CTRL_FLAG_READ_ONLY,
+ };
+@@ -2873,7 +2875,5 @@ int mtk_vcodec_dec_ctrls_setup(struct mtk_vcodec_ctx *ctx)
+ 	ctrl = v4l2_ctrl_new_custom(&ctx->ctrl_hdl,
+ 				&mtk_interlacing_ctrl, NULL);
+-	if (ctrl)
+-		ctrl->flags |= V4L2_CTRL_FLAG_VOLATILE;
+ 
+ 	ctrl = v4l2_ctrl_new_custom(&ctx->ctrl_hdl,
+ 				&mtk_codec_type_ctrl, NULL);

@@ -7,8 +7,8 @@ on:
 
 env:
   KERNEL_REPO: https://github.com/HELLINFIX/android_kernel_realme_spaced_NebulaPrime
-  KERNEL_COMMIT: e444281b99090ce7eea1edba88a8b79d1c0f7359   # branch Nebula-Prime+
-  KSU_COMMIT: 465490a26667ba4cf00b3be975a7e28e53978829      # KernelSU-Next legacy
+  KERNEL_COMMIT: e444281b99090ce7eea1edba88a8b79d1c0f7359
+  KSU_COMMIT: 465490a26667ba4cf00b3be975a7e28e53978829
   AK3_COMMIT: 743cf2b5695bb02a199d79c0e1792362a8ee46bf
 
 jobs:
@@ -24,8 +24,9 @@ jobs:
             libarchive-tools libc++-dev libc++abi-dev libxml2 \
             gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
-      - name: Sources # retry after charging patch correction
+      - name: Sources and feature preflight
         run: |
+          set -euo pipefail
           git init -q src && cd src
           git remote add origin "$KERNEL_REPO"
           git fetch -q --depth 1 origin "$KERNEL_COMMIT"
@@ -33,48 +34,98 @@ jobs:
           git apply --verbose ../ksu-next-nebula.patch
           git apply --verbose ../charging-current-2a.patch
           rm -rf KernelSU-Next
-          # full history is required: the KSU version number is the commit count
           git clone -q https://github.com/KernelSU-Next/KernelSU-Next KernelSU-Next
           git -C KernelSU-Next checkout -q "$KSU_COMMIT"
           test -f drivers/kernelsu/Kconfig
 
-      - name: Toolchain (same as the Nebula author uses)
+          # ZRAM must expose the lz4hc backend, guarded by CRYPTO_LZ4HC.
+          grep -q '"lz4hc"' drivers/block/zram/zcomp.c
+          grep -q 'IS_ENABLED(CONFIG_CRYPTO_LZ4HC)' drivers/block/zram/zcomp.c
+          grep -q '^config CRYPTO_LZ4HC' crypto/Kconfig
+
+          # FQ source, Kconfig entry and built-in Makefile target must all exist.
+          test -s net/sched/sch_fq.c
+          grep -q '^config NET_SCH_FQ' net/sched/Kconfig
+          grep -Fq 'obj-$(CONFIG_NET_SCH_FQ) += sch_fq.o' net/sched/Makefile
+          grep -q '^config DEFAULT_FQ' net/sched/Kconfig
+          echo "Preflight passed: ZRAM lz4hc backend and sch_fq source/build target exist."
+
+      - name: Toolchain (Clang 17)
         run: |
           git clone -q --depth 1 https://gitlab.com/HELLINFIX/aosp-clang-17.0.0.git clang
           cd clang
           bash <(curl -fsSL https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman) --patch=glibc
 
-      - name: Build
+      - name: Configure and build
         run: |
-          set -o pipefail
+          set -euo pipefail
           export PATH="$PWD/clang/bin:$PATH"
           cd src
           M="make -j$(nproc) O=out ARCH=arm64 CC=clang LLVM=1 CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi-"
+
           $M spaced_defconfig
-          for o in CONFIG_KSU=y CONFIG_KSU_MANUAL_HOOK=y CONFIG_TMPFS_XATTR=y CONFIG_OVERLAY_FS=y; do
-            grep -qx "$o" out/.config || { echo "missing $o"; exit 1; }
+
+          # Apply only the requested options plus DEFAULT_FQ, which is the
+          # Kconfig choice required to resolve DEFAULT_NET_SCH to "fq".
+          scripts/config --file out/.config \
+            --enable CRYPTO_LZ4HC \
+            --enable NET_SCH_FQ \
+            --enable DEFAULT_FQ
+          $M olddefconfig
+
+          for o in \
+            CONFIG_KSU=y \
+            CONFIG_KSU_MANUAL_HOOK=y \
+            CONFIG_TMPFS_XATTR=y \
+            CONFIG_OVERLAY_FS=y \
+            CONFIG_CRYPTO_LZ4HC=y \
+            CONFIG_NET_SCH_FQ=y \
+            CONFIG_DEFAULT_FQ=y \
+            'CONFIG_DEFAULT_NET_SCH="fq"'; do
+            grep -Fqx "$o" out/.config || { echo "missing or unresolved config: $o"; exit 1; }
           done
-          # needed for the KSU preinit runner
+
+          echo "===== requested config ====="
+          grep -E '^CONFIG_(CRYPTO_LZ4HC|NET_SCH_FQ|DEFAULT_FQ|DEFAULT_NET_SCH)=' out/.config
+
           $M headers_install INSTALL_HDR_PATH="$PWD/out/usr"
           $M CONFIG_NO_ERROR_ON_MISMATCH=y 2>&1 | tee ../build.log
           grep -q ' ksu_handle_sys_reboot$' out/System.map
           test -f out/arch/arm64/boot/Image.gz-dtb
+          test -f out/net/sched/sch_fq.o
+          echo "Build passed; sch_fq.o is present."
 
-      - name: Package (kernel only, ramdisk is not edited)
+      - name: Package AnyKernel3 (preserve device allowlist)
         run: |
+          set -euo pipefail
           git init -q ak && cd ak
           git fetch -q --depth 1 https://github.com/HELLINFIX/AnyKernel3 "$AK3_COMMIT"
           git checkout -q FETCH_HEAD
+
+          # Keep the upstream device.name1..6 entries unchanged.
+          for d in \
+            'device.name1=spaced' \
+            'device.name2=RMX3151' \
+            'device.name3=RMX3151L1' \
+            'device.name4=RMX3286' \
+            'device.name5=RMX3286L1' \
+            'device.name6=RE54B4L1'; do
+            grep -Fqx "$d" anykernel.sh || { echo "AnyKernel device allowlist mismatch: $d"; exit 1; }
+          done
+
           sed -i -e '/^set_perm_recursive/d' \
-            -e 's/^kernel.string=.*/kernel.string=Nebula Prime KSU Next (spaced)/' \
-            -e '/^## AnyKernel install/,/^## end install/c\## AnyKernel install\nsplit_boot;\nflash_boot;\n## end install' anykernel.sh
+            -e 's/^kernel.string=.*/kernel.string=Nebula Prime KSU Next (spaced) - LZ4HC + FQ/' \
+            -e '/^## AnyKernel install/,/^## end install/c\\## AnyKernel install\\nsplit_boot;\\nflash_boot;\\n## end install' anykernel.sh
+
           cp ../src/out/arch/arm64/boot/Image.gz-dtb .
-          zip -qr9 ../Nebula-Prime-KSUNext.zip . -x '.git/*' README.md
+          zip -qr9 ../Nebula-Prime-KSUNext-LZ4HC-FQ.zip . -x '.git/*' README.md
+          unzip -l ../Nebula-Prime-KSUNext-LZ4HC-FQ.zip
+          test "$(unzip -Z1 ../Nebula-Prime-KSUNext-LZ4HC-FQ.zip | grep -c '^Image.gz-dtb$')" -eq 1
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kernel
-          path: Nebula-Prime-KSUNext.zip
+          name: kernel-lz4hc-fq
+          path: Nebula-Prime-KSUNext-LZ4HC-FQ.zip
 
       - uses: actions/upload-artifact@v4
         if: always()

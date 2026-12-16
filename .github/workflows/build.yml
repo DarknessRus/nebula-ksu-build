@@ -33,7 +33,6 @@ jobs:
           git checkout -q FETCH_HEAD
           git apply --verbose ../ksu-next-nebula.patch
           git apply --verbose ../charging-current-2a.patch
-          git apply --verbose ../lz4hc-default-level.patch
           git apply --verbose ../lz4hc-default-clevel.patch
           rm -rf KernelSU-Next
           git clone -q https://github.com/KernelSU-Next/KernelSU-Next KernelSU-Next

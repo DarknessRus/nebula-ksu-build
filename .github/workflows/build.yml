@@ -26,7 +26,7 @@ jobs:
 
       - name: Sources and feature preflight
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           git init -q src && cd src
           git remote add origin "$KERNEL_REPO"
           git fetch -q --depth 1 origin "$KERNEL_COMMIT"

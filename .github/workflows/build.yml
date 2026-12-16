@@ -150,7 +150,12 @@ jobs:
           start = s.index("## AnyKernel install")
           marker = "## end install"
           end = s.index(marker, start) + len(marker)
-          replacement = "## AnyKernel install\\nsplit_boot;\\nflash_boot;\\n## end install"
+          replacement = (
+              "## AnyKernel install\n"
+              "split_boot;\n"
+              "flash_boot;\n"
+              "## end install"
+          )
           p.write_text(s[:start] + replacement + s[end:])
           PY
 

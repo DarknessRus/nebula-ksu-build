@@ -1,0 +1,6 @@
+*** Begin Patch
+*** Update File: crypto/lz4hc.c
+@@
+-		*dlen, LZ4HC_DEFAULT_CLEVEL, ctx);
++		*dlen, LZ4HC_CLEVEL_DEFAULT, ctx);
+*** End Patch

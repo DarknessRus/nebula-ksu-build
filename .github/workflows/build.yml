@@ -48,7 +48,8 @@ jobs:
           grep -q '^config NET_SCH_FQ' net/sched/Kconfig
           grep -Fq 'obj-$(CONFIG_NET_SCH_FQ)' net/sched/Makefile
           grep -Fq 'sch_fq.o' net/sched/Makefile
-          grep -Eq '^[[:space:]]*config DEFAULT_FQ          echo "Preflight passed: ZRAM lz4hc backend and sch_fq source/build target exist."
+          grep -Eq '^[[:space:]]*config DEFAULT_FQ$' net/sched/Kconfig
+          echo "Preflight passed: ZRAM lz4hc backend and sch_fq source/build target exist."
 
       - name: Toolchain (Clang 17)
         run: |

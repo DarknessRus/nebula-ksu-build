@@ -67,29 +67,55 @@ jobs:
 
           $M spaced_defconfig
 
-          # Apply only the requested options plus DEFAULT_FQ, which is the
-          # Kconfig choice required to resolve DEFAULT_NET_SCH to "fq".
+          # Enable parent Kconfig gates first, then the requested features.
+          # CRYPTO_LZ4HC is inside if CRYPTO; FQ options are inside if NET_SCHED.
           scripts/config --file out/.config \
+            --enable CRYPTO \
             --enable CRYPTO_LZ4HC \
+            --enable NET_SCHED \
             --enable NET_SCH_FQ \
+            --enable NET_SCH_DEFAULT \
             --enable DEFAULT_FQ
           $M olddefconfig
 
+          echo "===== effective Kconfig after olddefconfig ====="
+          grep -E '^(CONFIG_.*(LZ4HC|NET_SCH_FQ|DEFAULT_NET_SCH)|CONFIG_DEFAULT_FQ)=' out/.config || true
+
+          # Do not compile unless all required options survived Kconfig resolution.
+          required_config_ok=1
           for o in \
             CONFIG_KSU=y \
             CONFIG_KSU_MANUAL_HOOK=y \
             CONFIG_TMPFS_XATTR=y \
             CONFIG_OVERLAY_FS=y \
+            CONFIG_CRYPTO=y \
             CONFIG_CRYPTO_LZ4HC=y \
+            CONFIG_NET_SCHED=y \
             CONFIG_NET_SCH_FQ=y \
+            CONFIG_NET_SCH_DEFAULT=y \
             CONFIG_DEFAULT_FQ=y \
             'CONFIG_DEFAULT_NET_SCH="fq"'; do
-            grep -Fqx "$o" out/.config || { echo "missing or unresolved config: $o"; exit 1; }
+            if ! grep -Fqx "$o" out/.config; then
+              echo "ERROR: missing or unresolved config: $o"
+              required_config_ok=0
+            fi
           done
 
-          echo "===== requested config ====="
-          grep -E '^CONFIG_(CRYPTO_LZ4HC|NET_SCH_FQ|DEFAULT_FQ|DEFAULT_NET_SCH)=' out/.config
+          if [ "$required_config_ok" -ne 1 ]; then
+            echo "===== effective config, including disabled options ====="
+            grep -E '^(CONFIG_(CRYPTO|CRYPTO_LZ4HC|NET_SCHED|NET_SCH_FQ|NET_SCH_DEFAULT|DEFAULT_FQ|DEFAULT_NET_SCH)=|# CONFIG_(CRYPTO|CRYPTO_LZ4HC|NET_SCHED|NET_SCH_FQ|NET_SCH_DEFAULT|DEFAULT_FQ) is not set)' out/.config || true
+            echo "===== CRYPTO_LZ4HC Kconfig definition ====="
+            grep -n -A8 -B2 '^config CRYPTO_LZ4HC$' crypto/Kconfig || true
+            echo "===== NET_SCH_FQ Kconfig definition ====="
+            grep -n -A10 -B2 '^config NET_SCH_FQ$' net/sched/Kconfig || true
+            echo "===== NET_SCH_DEFAULT / DEFAULT_FQ Kconfig definition ====="
+            grep -n -A28 -B2 '^menuconfig NET_SCH_DEFAULT$' net/sched/Kconfig || true
+            echo "ABORT: Kconfig dependencies prevented required options from being enabled."
+            exit 1
+          fi
 
+          echo "Kconfig verification PASSED: all requested options are =y and default qdisc is fq."
+          cp out/.config ../final.config
           $M headers_install INSTALL_HDR_PATH="$PWD/out/usr"
           $M CONFIG_NO_ERROR_ON_MISMATCH=y 2>&1 | tee ../build.log
           grep -q ' ksu_handle_sys_reboot$' out/System.map
@@ -115,10 +141,17 @@ jobs:
             grep -Fqx "$d" anykernel.sh || { echo "AnyKernel device allowlist mismatch: $d"; exit 1; }
           done
 
+          # Keep the upstream AnyKernel install flow intact:
+          # dump_boot() calls split_boot(); write_boot() calls flash_boot().
+          # Do not replace the install section with escaped literal \\n text.
           sed -i -e '/^set_perm_recursive/d' \
-            -e 's/^kernel.string=.*/kernel.string=Nebula Prime KSU Next (spaced) - LZ4HC + FQ/' \
-            -e '/^## AnyKernel install/,/^## end install/c\\## AnyKernel install\\nsplit_boot;\\nflash_boot;\\n## end install' anykernel.sh
+            -e 's/^kernel.string=.*/kernel.string=Nebula Prime KSU Next (spaced) - LZ4HC + FQ/' anykernel.sh
 
+          grep -Fqx 'dump_boot;' anykernel.sh || { echo "missing dump_boot in AnyKernel install block"; exit 1; }
+          grep -Fqx 'write_boot;' anykernel.sh || { echo "missing write_boot in AnyKernel install block"; exit 1; }
+          grep -Fq 'split_boot() {' tools/ak3-core.sh || { echo "split_boot() missing from AnyKernel core"; exit 1; }
+          grep -Fq 'flash_boot() {' tools/ak3-core.sh || { echo "flash_boot() missing from AnyKernel core"; exit 1; }
+          sh -n anykernel.sh
           cp ../src/out/arch/arm64/boot/Image.gz-dtb .
           zip -qr9 ../Nebula-Prime-KSUNext-LZ4HC-FQ.zip . -x '.git/*' README.md
           unzip -l ../Nebula-Prime-KSUNext-LZ4HC-FQ.zip
@@ -134,3 +167,9 @@ jobs:
         with:
           name: build-log
           path: build.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verified-kernel-config
+          path: final.config

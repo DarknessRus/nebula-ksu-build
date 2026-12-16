@@ -7,7 +7,7 @@ diff --git a/crypto/lz4hc.c b/crypto/lz4hc.c
  
 +/* Linux 4.19 default LZ4HC compression level. */
 +#ifndef LZ4HC_DEFAULT_CLEVEL
-+#define LZ4HC_DEFAULT_CLEVEL 9
++#define LZ4HC_DEFAULT_CLEVEL LZ4HC_CLEVEL_DEFAULT
 +#endif
 +
  struct lz4hc_ctx {

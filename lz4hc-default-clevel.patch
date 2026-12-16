@@ -1,0 +1,15 @@
+diff --git a/crypto/lz4hc.c b/crypto/lz4hc.c
+--- a/crypto/lz4hc.c
++++ b/crypto/lz4hc.c
+@@ -24,6 +24,11 @@
+ #include <linux/lz4.h>
+ #include <crypto/internal/scompress.h>
+ 
++/* Linux 4.19 default LZ4HC compression level. */
++#ifndef LZ4HC_DEFAULT_CLEVEL
++#define LZ4HC_DEFAULT_CLEVEL 9
++#endif
++
+ struct lz4hc_ctx {
+ 	void *lz4hc_comp_mem;
+ };

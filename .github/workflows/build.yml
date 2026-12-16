@@ -141,17 +141,25 @@ jobs:
             grep -Fqx "$d" anykernel.sh || { echo "AnyKernel device allowlist mismatch: $d"; exit 1; }
           done
 
-          # Keep the upstream AnyKernel install flow intact:
-          # dump_boot() calls split_boot(); write_boot() calls flash_boot().
-          # Do not replace the install section with escaped literal \\n text.
-          sed -i -e '/^set_perm_recursive/d' \
-            -e 's/^kernel.string=.*/kernel.string=Nebula Prime KSU Next (spaced) - LZ4HC + FQ/' anykernel.sh
+          # Replace the install section with the intended kernel-only flow.
+          # Python writes real newline characters; do not use sed c\\ with literal \\n.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("anykernel.sh")
+          s = p.read_text()
+          start = s.index("## AnyKernel install")
+          marker = "## end install"
+          end = s.index(marker, start) + len(marker)
+          replacement = "## AnyKernel install\\nsplit_boot;\\nflash_boot;\\n## end install"
+          p.write_text(s[:start] + replacement + s[end:])
+          PY
 
-          grep -Fqx 'dump_boot;' anykernel.sh || { echo "missing dump_boot in AnyKernel install block"; exit 1; }
-          grep -Fqx 'write_boot;' anykernel.sh || { echo "missing write_boot in AnyKernel install block"; exit 1; }
+          grep -Fqx 'split_boot;' anykernel.sh || { echo "split_boot is missing from install block"; exit 1; }
+          grep -Fqx 'flash_boot;' anykernel.sh || { echo "flash_boot is missing from install block"; exit 1; }
           grep -Fq 'split_boot() {' tools/ak3-core.sh || { echo "split_boot() missing from AnyKernel core"; exit 1; }
           grep -Fq 'flash_boot() {' tools/ak3-core.sh || { echo "flash_boot() missing from AnyKernel core"; exit 1; }
           sh -n anykernel.sh
+          sed -n '/^## AnyKernel install$/,/^## end install$/p' anykernel.sh
           cp ../src/out/arch/arm64/boot/Image.gz-dtb .
           zip -qr9 ../Nebula-Prime-KSUNext-LZ4HC-FQ.zip . -x '.git/*' README.md
           unzip -l ../Nebula-Prime-KSUNext-LZ4HC-FQ.zip
